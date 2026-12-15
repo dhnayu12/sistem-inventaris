@@ -68,22 +68,6 @@ function muatDashboard() {
     .getDashboard();
 }
 
-// Memanggil fungsi backend getBarang().
-function muatBarang() {
-  google.script.run
-    .withSuccessHandler(function (daftar) {
-      document.getElementById('tbBarang').innerHTML = daftar.length
-        ? daftar.map(function (b) {
-            return '<tr><td>' + esc(b.kode) + '</td><td>' + esc(b.nama) + '</td><td>' +
-              esc(b.nama_kategori) + '</td><td>' + esc(b.satuan) + '</td><td>' +
-              esc(b.stok_akhir) + '</td><td>' + badge(b.status_stok) + '</td></tr>';
-          }).join('')
-        : '<tr><td colspan="6">Belum ada data barang.</td></tr>';
-    })
-    .withFailureHandler(function (e) { tampilkanPesan('Gagal memuat barang: ' + e.message); })
-    .getBarang();
-}
-
 // ---------- Kategori ----------
 var dataKategori = [];
 
@@ -170,6 +154,115 @@ document.getElementById('tbKategori').addEventListener('click', function (e) {
 
 document.getElementById('btnTambahKategori').addEventListener('click', function () { bukaModal(null); });
 document.getElementById('btnBatal').addEventListener('click', tutupModal);
+
+// ---------- Barang ----------
+var dataBarang = [];
+
+// Memuat kategori (untuk pilihan di form) lalu memuat barang.
+function muatBarang() {
+  google.script.run
+    .withSuccessHandler(function (kat) {
+      dataKategori = kat;
+      google.script.run
+        .withSuccessHandler(function (daftar) { dataBarang = daftar; renderBarang(); })
+        .withFailureHandler(function (e) { tampilkanPesan('Gagal memuat barang: ' + e.message); })
+        .getBarang();
+    })
+    .withFailureHandler(function (e) { tampilkanPesan('Gagal memuat kategori: ' + e.message); })
+    .getKategori();
+}
+
+function renderBarang() {
+  document.getElementById('tbBarang').innerHTML = dataBarang.length
+    ? dataBarang.map(function (b) {
+        var id = esc(b.id_barang);
+        return '<tr><td>' + esc(b.kode) + '</td><td>' + esc(b.nama) + '</td><td>' +
+          esc(b.nama_kategori) + '</td><td>' + esc(b.satuan) + '</td><td>' +
+          esc(b.stok_akhir) + '</td><td>' + badge(b.status_stok) + '</td><td class="space-x-3">' +
+          '<button data-aksi="ubah" data-id="' + id + '" class="text-blue-600 hover:underline">Ubah</button>' +
+          '<button data-aksi="hapus" data-id="' + id + '" class="text-red-600 hover:underline">Hapus</button>' +
+          '</td></tr>';
+      }).join('')
+    : '<tr><td colspan="7">Belum ada data barang.</td></tr>';
+}
+
+function bukaModalBarang(item) {
+  var f = document.getElementById('formBarang');
+  f.reset();
+  document.getElementById('modalBarangJudul').textContent = item ? 'Ubah Barang' : 'Tambah Barang';
+  f.id_kategori.innerHTML = '<option value="">- pilih kategori -</option>' +
+    dataKategori.map(function (k) {
+      return '<option value="' + esc(k.id_kategori) + '">' + esc(k.nama_kategori) + '</option>';
+    }).join('');
+  f.id_barang.value = item ? item.id_barang : '';
+  f.kode.value = item ? item.kode : '';
+  f.nama.value = item ? item.nama : '';
+  f.id_kategori.value = item ? item.id_kategori : '';
+  f.satuan.value = item ? item.satuan : '';
+  f.stok_awal.value = item ? item.stok_awal : 0;
+  f.stok_minimum.value = item ? item.stok_minimum : 0;
+  document.getElementById('formBarangPesan').textContent = '';
+  var m = document.getElementById('modalBarang');
+  m.classList.remove('hidden');
+  m.classList.add('flex');
+  f.kode.focus();
+}
+
+function tutupModalBarang() {
+  var m = document.getElementById('modalBarang');
+  m.classList.add('hidden');
+  m.classList.remove('flex');
+}
+
+// Simpan: ada id_barang berarti ubah, kosong berarti tambah.
+document.getElementById('formBarang').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var f = e.target;
+  var id = f.id_barang.value;
+  var data = {
+    kode: f.kode.value, nama: f.nama.value, id_kategori: f.id_kategori.value,
+    satuan: f.satuan.value, stok_awal: f.stok_awal.value, stok_minimum: f.stok_minimum.value
+  };
+  var tombol = document.getElementById('btnSimpanBarang');
+  tombol.disabled = true;
+
+  var run = google.script.run
+    .withSuccessHandler(function () {
+      tombol.disabled = false;
+      tutupModalBarang();
+      muatBarang();
+      tampilkanPesan('Barang berhasil disimpan.', true);
+    })
+    .withFailureHandler(function (err) {
+      tombol.disabled = false;
+      document.getElementById('formBarangPesan').textContent = err.message;
+    });
+  if (id) { run.ubahBarang(id, data); } else { run.tambahBarang(data); }
+});
+
+document.getElementById('tbBarang').addEventListener('click', function (e) {
+  var tombol = e.target.closest('button[data-aksi]');
+  if (!tombol) return;
+  var id = tombol.dataset.id;
+
+  if (tombol.dataset.aksi === 'ubah') {
+    bukaModalBarang(dataBarang.filter(function (b) { return b.id_barang === id; })[0]);
+  } else if (confirm('Hapus barang ' + id + '?')) {
+    google.script.run
+      .withSuccessHandler(function () {
+        muatBarang();
+        tampilkanPesan('Barang berhasil dihapus.', true);
+      })
+      .withFailureHandler(function (err) { tampilkanPesan(err.message); })
+      .hapusBarang(id);
+  }
+});
+
+document.getElementById('btnTambahBarang').addEventListener('click', function () {
+  if (!dataKategori.length) { tampilkanPesan('Tambahkan kategori terlebih dahulu.'); return; }
+  bukaModalBarang(null);
+});
+document.getElementById('btnBatalBarang').addEventListener('click', tutupModalBarang);
 
 // Event klik menu sidebar dan tombol hamburger.
 document.querySelectorAll('#sidebar nav a').forEach(function (a) {
