@@ -9,13 +9,15 @@ var WARNA_STATUS = { Aman: 'bg-green-600', Menipis: 'bg-amber-600', Habis: 'bg-r
 function esc(teks) {
   var d = document.createElement('div');
   d.textContent = String(teks === null || teks === undefined ? '' : teks);
-  return d.innerHTML;
+  return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-function tampilkanPesan(teks) {
+function tampilkanPesan(teks, sukses) {
   var el = document.getElementById('pesan');
   el.textContent = teks;
   el.hidden = !teks;
+  el.className = 'mb-4 rounded-lg px-4 py-3 ' +
+    (sukses ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800');
 }
 
 function badge(status) {
@@ -25,7 +27,7 @@ function badge(status) {
 
 // Berpindah halaman.
 function bukaHalaman(nama) {
-  var ada = (nama === 'dashboard' || nama === 'barang');
+  var ada = (nama === 'dashboard' || nama === 'barang' || nama === 'kategori');
   document.querySelectorAll('.page').forEach(function (p) { p.hidden = true; });
   document.getElementById(ada ? 'page-' + nama : 'page-lain').hidden = false;
 
@@ -43,6 +45,7 @@ function bukaHalaman(nama) {
   tampilkanPesan('');
   if (nama === 'dashboard') muatDashboard();
   if (nama === 'barang') muatBarang();
+  if (nama === 'kategori') muatKategori();
 }
 
 // Memanggil fungsi backend getDashboard() di Apps Script.
@@ -80,6 +83,93 @@ function muatBarang() {
     .withFailureHandler(function (e) { tampilkanPesan('Gagal memuat barang: ' + e.message); })
     .getBarang();
 }
+
+// ---------- Kategori ----------
+var dataKategori = [];
+
+function muatKategori() {
+  google.script.run
+    .withSuccessHandler(function (daftar) {
+      dataKategori = daftar;
+      document.getElementById('tbKategori').innerHTML = daftar.length
+        ? daftar.map(function (k) {
+            var id = esc(k.id_kategori);
+            return '<tr><td>' + id + '</td><td>' + esc(k.nama_kategori) + '</td><td>' +
+              esc(k.deskripsi) + '</td><td class="space-x-3">' +
+              '<button data-aksi="ubah" data-id="' + id + '" class="text-blue-600 hover:underline">Ubah</button>' +
+              '<button data-aksi="hapus" data-id="' + id + '" class="text-red-600 hover:underline">Hapus</button>' +
+              '</td></tr>';
+          }).join('')
+        : '<tr><td colspan="4">Belum ada kategori.</td></tr>';
+    })
+    .withFailureHandler(function (e) { tampilkanPesan('Gagal memuat kategori: ' + e.message); })
+    .getKategori();
+}
+
+function bukaModal(item) {
+  var f = document.getElementById('formKategori');
+  f.reset();
+  document.getElementById('modalJudul').textContent = item ? 'Ubah Kategori' : 'Tambah Kategori';
+  f.id_kategori.value = item ? item.id_kategori : '';
+  f.nama_kategori.value = item ? item.nama_kategori : '';
+  f.deskripsi.value = item ? item.deskripsi : '';
+  document.getElementById('formPesan').textContent = '';
+  var m = document.getElementById('modal');
+  m.classList.remove('hidden');
+  m.classList.add('flex');
+  f.nama_kategori.focus();
+}
+
+function tutupModal() {
+  var m = document.getElementById('modal');
+  m.classList.add('hidden');
+  m.classList.remove('flex');
+}
+
+// Simpan: jika ada id berarti ubah, jika kosong berarti tambah.
+document.getElementById('formKategori').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var f = e.target;
+  var id = f.id_kategori.value;
+  var data = { nama_kategori: f.nama_kategori.value, deskripsi: f.deskripsi.value };
+  var tombol = document.getElementById('btnSimpan');
+  tombol.disabled = true;
+
+  var run = google.script.run
+    .withSuccessHandler(function () {
+      tombol.disabled = false;
+      tutupModal();
+      muatKategori();
+      tampilkanPesan('Kategori berhasil disimpan.', true);
+    })
+    .withFailureHandler(function (err) {
+      tombol.disabled = false;
+      document.getElementById('formPesan').textContent = err.message;
+    });
+  if (id) { run.ubahKategori(id, data); } else { run.tambahKategori(data); }
+});
+
+// Satu pendengar klik untuk semua tombol Ubah/Hapus di tabel (event delegation).
+document.getElementById('tbKategori').addEventListener('click', function (e) {
+  var tombol = e.target.closest('button[data-aksi]');
+  if (!tombol) return;
+  var id = tombol.dataset.id;
+
+  if (tombol.dataset.aksi === 'ubah') {
+    bukaModal(dataKategori.filter(function (k) { return k.id_kategori === id; })[0]);
+  } else if (confirm('Hapus kategori ' + id + '?')) {
+    google.script.run
+      .withSuccessHandler(function () {
+        muatKategori();
+        tampilkanPesan('Kategori berhasil dihapus.', true);
+      })
+      .withFailureHandler(function (err) { tampilkanPesan(err.message); })
+      .hapusKategori(id);
+  }
+});
+
+document.getElementById('btnTambahKategori').addEventListener('click', function () { bukaModal(null); });
+document.getElementById('btnBatal').addEventListener('click', tutupModal);
 
 // Event klik menu sidebar dan tombol hamburger.
 document.querySelectorAll('#sidebar nav a').forEach(function (a) {
