@@ -1,0 +1,96 @@
+<script>
+var JUDUL = {
+  dashboard: 'Dashboard', barang: 'Data Barang', kategori: 'Kategori',
+  masuk: 'Barang Masuk', keluar: 'Barang Keluar', laporan: 'Laporan', pengguna: 'Pengguna'
+};
+var WARNA_STATUS = { Aman: 'bg-green-600', Menipis: 'bg-amber-600', Habis: 'bg-red-600' };
+
+// Mengamankan teks sebelum dimasukkan ke HTML (mencegah XSS).
+function esc(teks) {
+  var d = document.createElement('div');
+  d.textContent = String(teks === null || teks === undefined ? '' : teks);
+  return d.innerHTML;
+}
+
+function tampilkanPesan(teks) {
+  var el = document.getElementById('pesan');
+  el.textContent = teks;
+  el.hidden = !teks;
+}
+
+function badge(status) {
+  return '<span class="rounded-full px-2.5 py-0.5 text-xs font-semibold text-white ' +
+    (WARNA_STATUS[status] || 'bg-slate-500') + '">' + esc(status) + '</span>';
+}
+
+// Berpindah halaman.
+function bukaHalaman(nama) {
+  var ada = (nama === 'dashboard' || nama === 'barang');
+  document.querySelectorAll('.page').forEach(function (p) { p.hidden = true; });
+  document.getElementById(ada ? 'page-' + nama : 'page-lain').hidden = false;
+
+  // Menu aktif: biru. Menu lain: abu-abu dengan efek hover.
+  document.querySelectorAll('#sidebar nav a').forEach(function (a) {
+    var aktif = a.dataset.page === nama;
+    ['bg-blue-600', 'text-white'].forEach(function (c) { a.classList.toggle(c, aktif); });
+    ['text-slate-300', 'hover:bg-slate-700', 'hover:text-white'].forEach(function (c) {
+      a.classList.toggle(c, !aktif);
+    });
+  });
+
+  document.getElementById('judul').textContent = JUDUL[nama];
+  document.getElementById('sidebar').classList.add('-translate-x-full'); // tutup sidebar di mobile
+  tampilkanPesan('');
+  if (nama === 'dashboard') muatDashboard();
+  if (nama === 'barang') muatBarang();
+}
+
+// Memanggil fungsi backend getDashboard() di Apps Script.
+function muatDashboard() {
+  google.script.run
+    .withSuccessHandler(function (d) {
+      document.getElementById('cBarang').textContent = d.total_barang;
+      document.getElementById('cKategori').textContent = d.total_kategori;
+      document.getElementById('cMenipis').textContent = d.menipis;
+      document.getElementById('cHabis').textContent = d.habis;
+      document.getElementById('tbRestok').innerHTML = d.perlu_restok.length
+        ? d.perlu_restok.map(function (b) {
+            return '<tr><td>' + esc(b.kode) + '</td><td>' + esc(b.nama) + '</td><td>' +
+              esc(b.stok_akhir) + '</td><td>' + esc(b.stok_minimum) + '</td><td>' +
+              badge(b.status_stok) + '</td></tr>';
+          }).join('')
+        : '<tr><td colspan="5">Semua stok aman.</td></tr>';
+    })
+    .withFailureHandler(function (e) { tampilkanPesan('Gagal memuat dashboard: ' + e.message); })
+    .getDashboard();
+}
+
+// Memanggil fungsi backend getBarang().
+function muatBarang() {
+  google.script.run
+    .withSuccessHandler(function (daftar) {
+      document.getElementById('tbBarang').innerHTML = daftar.length
+        ? daftar.map(function (b) {
+            return '<tr><td>' + esc(b.kode) + '</td><td>' + esc(b.nama) + '</td><td>' +
+              esc(b.nama_kategori) + '</td><td>' + esc(b.satuan) + '</td><td>' +
+              esc(b.stok_akhir) + '</td><td>' + badge(b.status_stok) + '</td></tr>';
+          }).join('')
+        : '<tr><td colspan="6">Belum ada data barang.</td></tr>';
+    })
+    .withFailureHandler(function (e) { tampilkanPesan('Gagal memuat barang: ' + e.message); })
+    .getBarang();
+}
+
+// Event klik menu sidebar dan tombol hamburger.
+document.querySelectorAll('#sidebar nav a').forEach(function (a) {
+  a.addEventListener('click', function (e) {
+    e.preventDefault();
+    bukaHalaman(a.dataset.page);
+  });
+});
+document.getElementById('menuBtn').addEventListener('click', function () {
+  document.getElementById('sidebar').classList.toggle('-translate-x-full');
+});
+
+bukaHalaman('dashboard');
+</script>
