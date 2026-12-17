@@ -17,14 +17,14 @@ function include(nama) {
 }
 
 // Data ringkasan untuk kartu statistik dan tabel peringatan stok.
-function getDashboard() {
-  const barang = getBarang();
+function getDashboard_() {
+  const barang = getBarang_();
   const perluRestok = barang.filter(function (b) {
     return b.status_stok !== 'Aman';
   });
   return {
     total_barang: barang.length,
-    total_kategori: getKategori().length,
+    total_kategori: getKategori_().length,
     menipis: perluRestok.filter(function (b) { return b.status_stok === 'Menipis'; }).length,
     habis: perluRestok.filter(function (b) { return b.status_stok === 'Habis'; }).length,
     perlu_restok: perluRestok

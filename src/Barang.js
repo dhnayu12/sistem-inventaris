@@ -53,12 +53,12 @@ function totalPerBarang_(namaSheet) {
 // ---------- READ ----------
 
 // Mengambil semua barang lengkap dengan nama kategori, stok akhir, dan status stok.
-function getBarang() {
+function getBarang_() {
   const masuk = totalPerBarang_(SHEET_MASUK);
   const keluar = totalPerBarang_(SHEET_KELUAR);
 
   const namaKategori = {};
-  getKategori().forEach(function (k) {
+  getKategori_().forEach(function (k) {
     namaKategori[String(k.id_kategori)] = k.nama_kategori;
   });
 
@@ -92,8 +92,8 @@ function getBarang() {
   });
 }
 
-function getBarangById(id) {
-  const hasil = getBarang().filter(function (b) {
+function getBarangById_(id) {
+  const hasil = getBarang_().filter(function (b) {
     return b.id_barang === String(id);
   });
   if (hasil.length === 0) {
@@ -132,7 +132,7 @@ function validasiBarang_(data, idDikecualikan) {
   }
 
   // Relasi: kategori harus benar-benar ada.
-  const kategoriAda = getKategori().some(function (k) {
+  const kategoriAda = getKategori_().some(function (k) {
     return String(k.id_kategori) === idKategori;
   });
   if (!kategoriAda) {
@@ -161,19 +161,19 @@ function validasiBarang_(data, idDikecualikan) {
 }
 
 // ---------- CREATE ----------
-function tambahBarang(data) {
+function tambahBarang_(data) {
   return denganKunci_(function () {
     const b = validasiBarang_(data, null);
     const id = buatId_(SHEET_BARANG, 'BRG');
     ambilSheet_(SHEET_BARANG).appendRow([
       id, b.kode, b.nama, b.id_kategori, b.satuan, b.stok_awal, b.stok_minimum
     ]);
-    return getBarangById(id);
+    return getBarangById_(id);
   });
 }
 
 // ---------- UPDATE ----------
-function ubahBarang(id, data) {
+function ubahBarang_(id, data) {
   return denganKunci_(function () {
     const sheet = ambilSheet_(SHEET_BARANG);
     const baris = cariBaris_(sheet, id);
@@ -194,12 +194,12 @@ function ubahBarang(id, data) {
     sheet.getRange(baris, 2, 1, 6).setValues([[
       b.kode, b.nama, b.id_kategori, b.satuan, b.stok_awal, b.stok_minimum
     ]]);
-    return getBarangById(id);
+    return getBarangById_(id);
   });
 }
 
 // ---------- DELETE ----------
-function hapusBarang(id) {
+function hapusBarang_(id) {
   return denganKunci_(function () {
     const sheet = ambilSheet_(SHEET_BARANG);
     const baris = cariBaris_(sheet, id);
@@ -224,7 +224,7 @@ function hapusBarang(id) {
 
 // ---------- Fungsi uji (jalankan manual dari editor) ----------
 function ujiBarang() {
-  const baru = tambahBarang({
+  const baru = tambahBarang_({
     kode: 'tes-001',
     nama: 'Barang Uji',
     id_kategori: 'KAT001',
@@ -234,7 +234,7 @@ function ujiBarang() {
   });
   Logger.log('1. Tambah : ' + JSON.stringify(baru));
 
-  const diubah = ubahBarang(baru.id_barang, {
+  const diubah = ubahBarang_(baru.id_barang, {
     kode: 'TES-001',
     nama: 'Barang Uji Ubah',
     id_kategori: 'KAT002',
@@ -245,8 +245,8 @@ function ujiBarang() {
   Logger.log('2. Ubah   : stok_akhir=' + diubah.stok_akhir + ', status=' + diubah.status_stok +
     ', kategori=' + diubah.nama_kategori);
 
-  Logger.log('3. Hapus  : ' + JSON.stringify(hapusBarang(baru.id_barang)));
-  Logger.log('4. Setelah: ' + getBarang().length + ' barang');
+  Logger.log('3. Hapus  : ' + JSON.stringify(hapusBarang_(baru.id_barang)));
+  Logger.log('4. Setelah: ' + getBarang_().length + ' barang');
 }
 
 // Menguji semua aturan validasi. Setiap kasus HARUS ditolak.
@@ -267,7 +267,7 @@ function ujiValidasiBarang() {
   kasus.forEach(function (k) {
     const data = Object.assign({}, dasar, k[1]);
     try {
-      tambahBarang(data);
+      tambahBarang_(data);
       Logger.log('GAGAL (seharusnya ditolak): ' + k[0]);
     } catch (e) {
       Logger.log('OK ditolak - ' + k[0] + ': ' + e.message);
@@ -278,7 +278,7 @@ function ujiValidasiBarang() {
 // Menguji relasi: barang yang punya transaksi tidak boleh dihapus,
 // dan stok akhir ikut berubah. Data uji dibersihkan di akhir.
 function ujiHapusBarangTerpakai() {
-  const baru = tambahBarang({
+  const baru = tambahBarang_({
     kode: 'TRX-001', nama: 'Barang Transaksi', id_kategori: 'KAT001',
     satuan: 'pcs', stok_awal: 10, stok_minimum: 5
   });
@@ -286,9 +286,9 @@ function ujiHapusBarangTerpakai() {
   sheetMasuk.appendRow(['TES', new Date(), baru.id_barang, 5, 'Uji', '', '']);
 
   try {
-    Logger.log('Stok akhir setelah masuk 5: ' + getBarangById(baru.id_barang).stok_akhir);
+    Logger.log('Stok akhir setelah masuk 5: ' + getBarangById_(baru.id_barang).stok_akhir);
     try {
-      hapusBarang(baru.id_barang);
+      hapusBarang_(baru.id_barang);
       Logger.log('GAGAL: seharusnya ditolak.');
     } catch (e) {
       Logger.log('OK ditolak: ' + e.message);
@@ -296,7 +296,7 @@ function ujiHapusBarangTerpakai() {
   } finally {
     // Bersihkan data uji.
     sheetMasuk.deleteRow(cariBaris_(sheetMasuk, 'TES'));
-    hapusBarang(baru.id_barang);
+    hapusBarang_(baru.id_barang);
     Logger.log('Data uji dibersihkan.');
   }
 }

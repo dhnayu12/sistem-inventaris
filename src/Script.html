@@ -1,4 +1,97 @@
 <script>
+// ---------- Login dan sesi ----------
+var tokenSesi = '';
+var peranUser = '';
+
+function ambilToken() {
+  try { return tokenSesi || sessionStorage.getItem('tokenSesi') || ''; } catch (e) { return tokenSesi; }
+}
+function simpanToken(t) {
+  tokenSesi = t;
+  try { if (t) sessionStorage.setItem('tokenSesi', t); else sessionStorage.removeItem('tokenSesi'); } catch (e) {}
+}
+
+// srv() meniru google.script.run, tetapi semua panggilan dikirim lewat api(token, nama, args)
+// di server, yang memeriksa sesi dan peran. Kode lain tidak perlu diubah.
+function srv(opsi) {
+  opsi = opsi || {};
+  return new Proxy({}, {
+    get: function (_, nama) {
+      if (nama === 'withSuccessHandler') return function (fn) { return srv({ ok: fn, gagal: opsi.gagal }); };
+      if (nama === 'withFailureHandler') return function (fn) { return srv({ ok: opsi.ok, gagal: fn }); };
+      return function () {
+        var args = Array.prototype.slice.call(arguments);
+        google.script.run
+          .withSuccessHandler(function (hasil) { if (opsi.ok) opsi.ok(hasil); })
+          .withFailureHandler(function (err) {
+            if (/SESI_HABIS/.test(err.message)) { sesiBerakhir(); return; }
+            if (opsi.gagal) opsi.gagal(err);
+          })
+          .api(ambilToken(), nama, args);
+      };
+    }
+  });
+}
+
+function tampilLogin(pesan) {
+  document.body.classList.add('belum-login');
+  document.getElementById('loginPesan').textContent = pesan || '';
+  document.getElementById('formLogin').password.value = '';
+}
+
+// Mengosongkan data di layar agar tidak terlihat pengguna berikutnya.
+function bersihkanTampilan() {
+  dataKategori = []; dataBarang = []; laporanSiap = false;
+  ['tbRestok', 'tbBarang', 'tbKategori', 'tbMasuk', 'tbKeluar', 'lapKepala', 'lapIsi'].forEach(function (id) {
+    document.getElementById(id).innerHTML = '';
+  });
+  ['cBarang', 'cKategori', 'cMenipis', 'cHabis'].forEach(function (id) {
+    document.getElementById(id).textContent = '-';
+  });
+  document.getElementById('lapHasil').hidden = true;
+  tampilkanPesan('');
+}
+
+function sesiBerakhir() {
+  simpanToken('');
+  bersihkanTampilan();
+  tampilLogin('Sesi berakhir. Silakan masuk kembali.');
+}
+
+function masukAplikasi(info) {
+  peranUser = info.role;
+  document.body.dataset.role = info.role;
+  document.getElementById('infoUser').textContent = info.nama + ' (' + info.role + ')';
+  document.body.classList.remove('belum-login');
+  bukaHalaman('dashboard');
+}
+
+document.getElementById('formLogin').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var f = e.target;
+  var tombol = document.getElementById('btnLogin');
+  tombol.disabled = true;
+  document.getElementById('loginPesan').textContent = '';
+  google.script.run
+    .withSuccessHandler(function (info) {
+      tombol.disabled = false;
+      simpanToken(info.token);
+      masukAplikasi(info);
+    })
+    .withFailureHandler(function (err) {
+      tombol.disabled = false;
+      document.getElementById('loginPesan').textContent = err.message;
+    })
+    .login(f.username.value, f.password.value);
+});
+
+document.getElementById('btnKeluar').addEventListener('click', function () {
+  google.script.run.logout(ambilToken());
+  simpanToken('');
+  bersihkanTampilan();
+  tampilLogin('Anda sudah keluar.');
+});
+
 var JUDUL = {
   dashboard: 'Dashboard', barang: 'Data Barang', kategori: 'Kategori',
   masuk: 'Barang Masuk', keluar: 'Barang Keluar', laporan: 'Laporan', pengguna: 'Pengguna'
@@ -52,7 +145,7 @@ function bukaHalaman(nama) {
 
 // Memanggil fungsi backend getDashboard() di Apps Script.
 function muatDashboard() {
-  google.script.run
+  srv()
     .withSuccessHandler(function (d) {
       document.getElementById('cBarang').textContent = d.total_barang;
       document.getElementById('cKategori').textContent = d.total_kategori;
@@ -74,14 +167,14 @@ function muatDashboard() {
 var dataKategori = [];
 
 function muatKategori() {
-  google.script.run
+  srv()
     .withSuccessHandler(function (daftar) {
       dataKategori = daftar;
       document.getElementById('tbKategori').innerHTML = daftar.length
         ? daftar.map(function (k) {
             var id = esc(k.id_kategori);
             return '<tr><td>' + id + '</td><td>' + esc(k.nama_kategori) + '</td><td>' +
-              esc(k.deskripsi) + '</td><td class="space-x-3">' +
+              esc(k.deskripsi) + '</td><td class="space-x-3 admin-only">' +
               '<button data-aksi="ubah" data-id="' + id + '" class="text-blue-600 hover:underline">Ubah</button>' +
               '<button data-aksi="hapus" data-id="' + id + '" class="text-red-600 hover:underline">Hapus</button>' +
               '</td></tr>';
@@ -121,7 +214,7 @@ document.getElementById('formKategori').addEventListener('submit', function (e) 
   var tombol = document.getElementById('btnSimpan');
   tombol.disabled = true;
 
-  var run = google.script.run
+  var run = srv()
     .withSuccessHandler(function () {
       tombol.disabled = false;
       tutupModal();
@@ -144,7 +237,7 @@ document.getElementById('tbKategori').addEventListener('click', function (e) {
   if (tombol.dataset.aksi === 'ubah') {
     bukaModal(dataKategori.filter(function (k) { return k.id_kategori === id; })[0]);
   } else if (confirm('Hapus kategori ' + id + '?')) {
-    google.script.run
+    srv()
       .withSuccessHandler(function () {
         muatKategori();
         tampilkanPesan('Kategori berhasil dihapus.', true);
@@ -162,10 +255,10 @@ var dataBarang = [];
 
 // Memuat kategori (untuk pilihan di form) lalu memuat barang.
 function muatBarang() {
-  google.script.run
+  srv()
     .withSuccessHandler(function (kat) {
       dataKategori = kat;
-      google.script.run
+      srv()
         .withSuccessHandler(function (daftar) { dataBarang = daftar; renderBarang(); })
         .withFailureHandler(function (e) { tampilkanPesan('Gagal memuat barang: ' + e.message); })
         .getBarang();
@@ -180,7 +273,7 @@ function renderBarang() {
         var id = esc(b.id_barang);
         return '<tr><td>' + esc(b.kode) + '</td><td>' + esc(b.nama) + '</td><td>' +
           esc(b.nama_kategori) + '</td><td>' + esc(b.satuan) + '</td><td>' +
-          esc(b.stok_akhir) + '</td><td>' + badge(b.status_stok) + '</td><td class="space-x-3">' +
+          esc(b.stok_akhir) + '</td><td>' + badge(b.status_stok) + '</td><td class="space-x-3 admin-only">' +
           '<button data-aksi="ubah" data-id="' + id + '" class="text-blue-600 hover:underline">Ubah</button>' +
           '<button data-aksi="hapus" data-id="' + id + '" class="text-red-600 hover:underline">Hapus</button>' +
           '</td></tr>';
@@ -228,7 +321,7 @@ document.getElementById('formBarang').addEventListener('submit', function (e) {
   var tombol = document.getElementById('btnSimpanBarang');
   tombol.disabled = true;
 
-  var run = google.script.run
+  var run = srv()
     .withSuccessHandler(function () {
       tombol.disabled = false;
       tutupModalBarang();
@@ -250,7 +343,7 @@ document.getElementById('tbBarang').addEventListener('click', function (e) {
   if (tombol.dataset.aksi === 'ubah') {
     bukaModalBarang(dataBarang.filter(function (b) { return b.id_barang === id; })[0]);
   } else if (confirm('Hapus barang ' + id + '?')) {
-    google.script.run
+    srv()
       .withSuccessHandler(function () {
         muatBarang();
         tampilkanPesan('Barang berhasil dihapus.', true);
@@ -283,13 +376,13 @@ function hariIni() {
 
 function muatTransaksi(jenis) {
   var c = TRX[jenis];
-  google.script.run
+  srv()
     .withSuccessHandler(function (daftar) {
       document.getElementById(c.tbody).innerHTML = daftar.length
         ? daftar.map(function (t) {
             return '<tr><td>' + esc(t.tanggal) + '</td><td>' + esc(t.kode) + '</td><td>' +
               esc(t.nama_barang) + '</td><td>' + esc(t.jumlah) + ' ' + esc(t.satuan) + '</td><td>' +
-              esc(t.pihak) + '</td><td>' + esc(t.keterangan) + '</td><td>' +
+              esc(t.pihak) + '</td><td>' + esc(t.keterangan) + '</td><td class="admin-only">' +
               '<button data-aksi="hapus" data-jenis="' + jenis + '" data-id="' + esc(t.id) +
               '" class="text-red-600 hover:underline">Hapus</button></td></tr>';
           }).join('')
@@ -302,7 +395,7 @@ function muatTransaksi(jenis) {
 // Mengambil stok terbaru dulu, supaya pilihan barang menampilkan stok yang akurat.
 function bukaModalTrx(jenis) {
   var c = TRX[jenis];
-  google.script.run
+  srv()
     .withSuccessHandler(function (barang) {
       if (!barang.length) { tampilkanPesan('Tambahkan data barang terlebih dahulu.'); return; }
       var f = document.getElementById('formTrx');
@@ -341,7 +434,7 @@ document.getElementById('formTrx').addEventListener('submit', function (e) {
   var tombol = document.getElementById('btnSimpanTrx');
   tombol.disabled = true;
 
-  google.script.run
+  srv()
     .withSuccessHandler(function () {
       tombol.disabled = false;
       tutupModalTrx();
@@ -363,7 +456,7 @@ document.querySelectorAll('[data-trx-tambah]').forEach(function (btn) {
     var tombol = e.target.closest('button[data-aksi]');
     if (!tombol || !confirm('Hapus transaksi ' + tombol.dataset.id + '?')) return;
     var jenis = tombol.dataset.jenis;
-    google.script.run
+    srv()
       .withSuccessHandler(function () {
         muatTransaksi(jenis);
         tampilkanPesan('Transaksi berhasil dihapus.', true);
@@ -435,7 +528,7 @@ document.getElementById('formLaporan').addEventListener('submit', function (e) {
   e.preventDefault();
   var v = nilaiFilterLaporan();
   tampilkanPesan('');
-  google.script.run
+  srv()
     .withSuccessHandler(renderLaporan)
     .withFailureHandler(function (err) { tampilkanPesan(err.message); })
     .getLaporan(v.jenis, v.dari, v.sampai);
@@ -447,7 +540,7 @@ document.getElementById('btnPdf').addEventListener('click', function () {
   tombol.disabled = true;
   tombol.textContent = 'Membuat PDF...';
   tampilkanPesan('');
-  google.script.run
+  srv()
     .withSuccessHandler(function (pdf) {
       tombol.disabled = false;
       tombol.textContent = 'Unduh PDF';
@@ -472,5 +565,13 @@ document.getElementById('menuBtn').addEventListener('click', function () {
   document.getElementById('sidebar').classList.toggle('-translate-x-full');
 });
 
-bukaHalaman('dashboard');
+// Saat halaman dibuka: lanjutkan sesi jika token masih berlaku, kalau tidak tampilkan login.
+(function () {
+  var token = ambilToken();
+  if (!token) { tampilLogin(''); return; }
+  google.script.run
+    .withSuccessHandler(function (info) { info.token = token; masukAplikasi(info); })
+    .withFailureHandler(function () { simpanToken(''); tampilLogin(''); })
+    .cekSesi(token);
+})();
 </script>

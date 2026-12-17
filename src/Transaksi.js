@@ -1,7 +1,7 @@
 /**
  * Transaksi.js
  * Barang Masuk dan Barang Keluar. Stok akhir ikut berubah otomatis
- * karena getBarang() menghitungnya dari dua sheet ini.
+ * karena getBarang_() menghitungnya dari dua sheet ini.
  * Catatan: transaksi tidak diubah, hanya ditambah atau dihapus (koreksi = hapus lalu input ulang).
  */
 
@@ -10,9 +10,9 @@ const JENIS_TRANSAKSI = {
   keluar: { sheet: SHEET_KELUAR, prefix: 'KLR', kolomId: 'id_keluar', pihak: 'penerima' }
 };
 
-// Sementara: belum ada login. Nanti diganti dengan ID pengguna yang sedang masuk.
+// ID pengguna yang sedang login (diisi oleh api() di Auth.js).
 function idUserSaatIni_() {
-  return 'ADMIN';
+  return PENGGUNA_AKTIF_ ? PENGGUNA_AKTIF_.id_user : 'SISTEM';
 }
 
 function formatTanggal_(nilai) {
@@ -26,7 +26,7 @@ function formatTanggal_(nilai) {
 function getTransaksi_(jenis) {
   const cfg = JENIS_TRANSAKSI[jenis];
   const infoBarang = {};
-  getBarang().forEach(function (b) { infoBarang[b.id_barang] = b; });
+  getBarang_().forEach(function (b) { infoBarang[b.id_barang] = b; });
 
   return bacaSemua_(cfg.sheet)
     .map(function (t) {
@@ -50,8 +50,8 @@ function getTransaksi_(jenis) {
     });
 }
 
-function getBarangMasuk() { return getTransaksi_('masuk'); }
-function getBarangKeluar() { return getTransaksi_('keluar'); }
+function getBarangMasuk_() { return getTransaksi_('masuk'); }
+function getBarangKeluar_() { return getTransaksi_('keluar'); }
 
 // ---------- CREATE ----------
 function tambahTransaksi_(jenis, data) {
@@ -67,7 +67,7 @@ function tambahTransaksi_(jenis, data) {
       throw new Error('Tanggal tidak valid.'); // misalnya 2026-02-31
     }
 
-    const barang = getBarang().filter(function (b) {
+    const barang = getBarang_().filter(function (b) {
       return b.id_barang === String(data.id_barang);
     })[0];
     if (!barang) {
@@ -96,8 +96,8 @@ function tambahTransaksi_(jenis, data) {
   });
 }
 
-function tambahBarangMasuk(data) { return tambahTransaksi_('masuk', data); }
-function tambahBarangKeluar(data) { return tambahTransaksi_('keluar', data); }
+function tambahBarangMasuk_(data) { return tambahTransaksi_('masuk', data); }
+function tambahBarangKeluar_(data) { return tambahTransaksi_('keluar', data); }
 
 // ---------- DELETE ----------
 function hapusTransaksi_(jenis, id) {
@@ -112,7 +112,7 @@ function hapusTransaksi_(jenis, id) {
     // Menghapus barang masuk mengurangi stok, jadi stok tidak boleh jadi negatif.
     if (jenis === 'masuk') {
       const t = getTransaksi_('masuk').filter(function (x) { return x.id === id; })[0];
-      const barang = getBarang().filter(function (b) { return b.id_barang === String(t.id_barang); })[0];
+      const barang = getBarang_().filter(function (b) { return b.id_barang === String(t.id_barang); })[0];
       if (barang && barang.stok_akhir - t.jumlah < 0) {
         throw new Error('Tidak bisa dihapus: stok akhir akan menjadi negatif (barang sudah keluar).');
       }
@@ -122,44 +122,44 @@ function hapusTransaksi_(jenis, id) {
   });
 }
 
-function hapusBarangMasuk(id) { return hapusTransaksi_('masuk', id); }
-function hapusBarangKeluar(id) { return hapusTransaksi_('keluar', id); }
+function hapusBarangMasuk_(id) { return hapusTransaksi_('masuk', id); }
+function hapusBarangKeluar_(id) { return hapusTransaksi_('keluar', id); }
 
 // ---------- Fungsi uji (membersihkan dirinya sendiri) ----------
 function ujiTransaksi() {
   const hariIni = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-  const brg = tambahBarang({
+  const brg = tambahBarang_({
     kode: 'TRX-UJI', nama: 'Barang Uji Transaksi', id_kategori: 'KAT001',
     satuan: 'pcs', stok_awal: 0, stok_minimum: 2
   });
-  const stok = function () { return getBarangById(brg.id_barang).stok_akhir; };
+  const stok = function () { return getBarangById_(brg.id_barang).stok_akhir; };
   const coba = function (label, fungsi) {
     try { fungsi(); Logger.log('GAGAL (seharusnya ditolak): ' + label); }
     catch (e) { Logger.log('OK ditolak - ' + label + ': ' + e.message); }
   };
 
-  const masuk = tambahBarangMasuk({ tanggal: hariIni, id_barang: brg.id_barang, jumlah: 10, supplier: 'Uji' });
+  const masuk = tambahBarangMasuk_({ tanggal: hariIni, id_barang: brg.id_barang, jumlah: 10, supplier: 'Uji' });
   Logger.log('1. Masuk 10        -> stok ' + stok() + ' (harus 10)');
 
-  const keluar = tambahBarangKeluar({ tanggal: hariIni, id_barang: brg.id_barang, jumlah: 4, penerima: 'Uji' });
+  const keluar = tambahBarangKeluar_({ tanggal: hariIni, id_barang: brg.id_barang, jumlah: 4, penerima: 'Uji' });
   Logger.log('2. Keluar 4        -> stok ' + stok() + ' (harus 6)');
 
   coba('keluar melebihi stok', function () {
-    tambahBarangKeluar({ tanggal: hariIni, id_barang: brg.id_barang, jumlah: 7 });
+    tambahBarangKeluar_({ tanggal: hariIni, id_barang: brg.id_barang, jumlah: 7 });
   });
   coba('jumlah 0', function () {
-    tambahBarangMasuk({ tanggal: hariIni, id_barang: brg.id_barang, jumlah: 0 });
+    tambahBarangMasuk_({ tanggal: hariIni, id_barang: brg.id_barang, jumlah: 0 });
   });
   coba('tanggal tidak valid', function () {
-    tambahBarangMasuk({ tanggal: '2026-02-31', id_barang: brg.id_barang, jumlah: 1 });
+    tambahBarangMasuk_({ tanggal: '2026-02-31', id_barang: brg.id_barang, jumlah: 1 });
   });
-  coba('hapus masuk yang sudah terpakai', function () { hapusBarangMasuk(masuk.id); });
+  coba('hapus masuk yang sudah terpakai', function () { hapusBarangMasuk_(masuk.id); });
 
-  hapusBarangKeluar(keluar.id);
+  hapusBarangKeluar_(keluar.id);
   Logger.log('3. Hapus keluar    -> stok ' + stok() + ' (harus 10)');
-  hapusBarangMasuk(masuk.id);
+  hapusBarangMasuk_(masuk.id);
   Logger.log('4. Hapus masuk     -> stok ' + stok() + ' (harus 0)');
 
-  hapusBarang(brg.id_barang);
+  hapusBarang_(brg.id_barang);
   Logger.log('5. Data uji dibersihkan.');
 }

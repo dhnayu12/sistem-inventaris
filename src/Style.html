@@ -1,2 +1,9 @@
 <!-- Tailwind CSS (versi dipatok agar tampilan tidak berubah sendiri) -->
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<style>
+  /* Sebelum login: sembunyikan aplikasi, tampilkan form login */
+  body.belum-login #sidebar, body.belum-login #appShell { display: none !important; }
+  body:not(.belum-login) #loginView { display: none !important; }
+  /* Fitur khusus admin disembunyikan dari staf (penegakan sebenarnya ada di server) */
+  body[data-role="staf"] .admin-only { display: none !important; }
+</style>

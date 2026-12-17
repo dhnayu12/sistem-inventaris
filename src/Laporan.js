@@ -1,7 +1,7 @@
 /**
  * Laporan.js
  * Laporan stok, barang masuk, barang keluar, dan riwayat transaksi.
- * Satu fungsi (getLaporan) menyiapkan data untuk layar DAN untuk PDF,
+ * Satu fungsi (getLaporan_) menyiapkan data untuk layar DAN untuk PDF,
  * sehingga isi keduanya selalu sama.
  */
 
@@ -22,7 +22,7 @@ function tanggalOpsional_(nilai, nama) {
 }
 
 // Hasil: { judul, periode, ringkasan, kolom: [...], baris: [[...], ...] }
-function getLaporan(jenis, dari, sampai) {
+function getLaporan_(jenis, dari, sampai) {
   if (!JUDUL_LAPORAN[jenis]) {
     throw new Error('Jenis laporan tidak dikenal.');
   }
@@ -42,7 +42,7 @@ function getLaporan(jenis, dari, sampai) {
   const hasil = { judul: JUDUL_LAPORAN[jenis], periode: periode };
 
   if (jenis === 'stok') {
-    const barang = getBarang();
+    const barang = getBarang_();
     hasil.kolom = ['Kode', 'Nama', 'Kategori', 'Satuan', 'Stok Awal', 'Masuk', 'Keluar', 'Stok Akhir', 'Status'];
     hasil.baris = barang.map(function (b) {
       return [b.kode, b.nama, b.nama_kategori, b.satuan, b.stok_awal, b.total_masuk,
@@ -114,8 +114,8 @@ function bangunHtmlLaporan_(lap) {
 }
 
 // Mengembalikan file PDF dalam bentuk teks base64 agar bisa dikirim ke browser.
-function unduhLaporanPdf(jenis, dari, sampai) {
-  const lap = getLaporan(jenis, dari, sampai);
+function unduhLaporanPdf_(jenis, dari, sampai) {
+  const lap = getLaporan_(jenis, dari, sampai);
   const blob = Utilities.newBlob(bangunHtmlLaporan_(lap), 'text/html', 'laporan.html')
     .getAs('application/pdf');
   const tgl = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd');
@@ -128,15 +128,15 @@ function unduhLaporanPdf(jenis, dari, sampai) {
 // ---------- Fungsi uji ----------
 function ujiLaporan() {
   ['stok', 'masuk', 'keluar', 'riwayat'].forEach(function (j) {
-    const l = getLaporan(j, '', '');
+    const l = getLaporan_(j, '', '');
     Logger.log(j + ': ' + l.kolom.length + ' kolom, ' + l.baris.length + ' baris | ' + l.ringkasan);
   });
   try {
-    getLaporan('stok', '2026-12-31', '2026-01-01');
+    getLaporan_('stok', '2026-12-31', '2026-01-01');
     Logger.log('GAGAL: rentang terbalik seharusnya ditolak.');
   } catch (e) {
     Logger.log('OK ditolak - rentang terbalik: ' + e.message);
   }
-  const pdf = unduhLaporanPdf('stok', '', '');
+  const pdf = unduhLaporanPdf_('stok', '', '');
   Logger.log('PDF: ' + pdf.nama + ', ' + pdf.base64.length + ' karakter base64');
 }

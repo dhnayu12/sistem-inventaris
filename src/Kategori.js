@@ -5,13 +5,13 @@
  */
 
 // ---------- READ: membaca semua kategori ----------
-function getKategori() {
+function getKategori_() {
   return bacaSemua_(SHEET_KATEGORI);
 }
 
 // ---------- CREATE: menambah kategori ----------
 // data = { nama_kategori: '...', deskripsi: '...' }
-function tambahKategori(data) {
+function tambahKategori_(data) {
   const nama = bersihkanTeks_(data.nama_kategori);
   const deskripsi = bersihkanTeks_(data.deskripsi);
 
@@ -39,7 +39,7 @@ function tambahKategori(data) {
 }
 
 // ---------- UPDATE: mengubah kategori ----------
-function ubahKategori(id, data) {
+function ubahKategori_(id, data) {
   const nama = bersihkanTeks_(data.nama_kategori);
   const deskripsi = bersihkanTeks_(data.deskripsi);
 
@@ -70,7 +70,7 @@ function ubahKategori(id, data) {
 }
 
 // ---------- DELETE: menghapus kategori ----------
-function hapusKategori(id) {
+function hapusKategori_(id) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
@@ -100,7 +100,7 @@ function hapusKategori(id) {
 // Cek apakah nama sudah dipakai kategori lain (tidak peduli huruf besar/kecil).
 // idDikecualikan dipakai saat edit agar data tidak dianggap bentrok dengan dirinya sendiri.
 function namaKategoriSudahAda_(nama, idDikecualikan) {
-  return getKategori().some(function (k) {
+  return getKategori_().some(function (k) {
     return (
       String(k.id_kategori) !== String(idDikecualikan) &&
       String(k.nama_kategori).toLowerCase() === nama.toLowerCase()
@@ -110,25 +110,25 @@ function namaKategoriSudahAda_(nama, idDikecualikan) {
 
 // ---------- Fungsi uji (jalankan manual dari editor) ----------
 function ujiKategori() {
-  const baru = tambahKategori({ nama_kategori: 'Uji Coba', deskripsi: 'Data sementara' });
+  const baru = tambahKategori_({ nama_kategori: 'Uji Coba', deskripsi: 'Data sementara' });
   Logger.log('1. Tambah  : ' + JSON.stringify(baru));
 
-  Logger.log('2. Baca    : ' + getKategori().length + ' kategori');
+  Logger.log('2. Baca    : ' + getKategori_().length + ' kategori');
 
-  const diubah = ubahKategori(baru.id_kategori, {
+  const diubah = ubahKategori_(baru.id_kategori, {
     nama_kategori: 'Uji Coba Ubah',
     deskripsi: 'Sudah diubah'
   });
   Logger.log('3. Ubah    : ' + JSON.stringify(diubah));
 
-  Logger.log('4. Hapus   : ' + JSON.stringify(hapusKategori(baru.id_kategori)));
-  Logger.log('5. Setelah : ' + getKategori().length + ' kategori');
+  Logger.log('4. Hapus   : ' + JSON.stringify(hapusKategori_(baru.id_kategori)));
+  Logger.log('5. Setelah : ' + getKategori_().length + ' kategori');
 }
 
 // Menguji aturan: kategori yang dipakai barang tidak boleh dihapus.
 function ujiHapusKategoriTerpakai() {
   try {
-    hapusKategori('KAT001');
+    hapusKategori_('KAT001');
     Logger.log('GAGAL: seharusnya ditolak.');
   } catch (e) {
     Logger.log('BERHASIL ditolak: ' + e.message);
@@ -138,13 +138,13 @@ function ujiHapusKategoriTerpakai() {
 // Menguji validasi: nama kosong dan nama kembar.
 function ujiValidasiKategori() {
   try {
-    tambahKategori({ nama_kategori: '   ', deskripsi: '' });
+    tambahKategori_({ nama_kategori: '   ', deskripsi: '' });
     Logger.log('GAGAL: nama kosong seharusnya ditolak.');
   } catch (e) {
     Logger.log('Nama kosong ditolak: ' + e.message);
   }
   try {
-    tambahKategori({ nama_kategori: 'alat tulis', deskripsi: '' });
+    tambahKategori_({ nama_kategori: 'alat tulis', deskripsi: '' });
     Logger.log('GAGAL: nama kembar seharusnya ditolak.');
   } catch (e) {
     Logger.log('Nama kembar ditolak: ' + e.message);
