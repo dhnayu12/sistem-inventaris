@@ -129,7 +129,8 @@ function login(username, password) {
   }
 
   const token = Utilities.getUuid() + Utilities.getUuid();
-  cache.put('sesi_' + token, String(user.id_user), SESI_DETIK);
+  // Sesi menyimpan ID + potongan hash password: jika password diganti, sesi lama otomatis tidak berlaku.
+  cache.put('sesi_' + token, String(user.id_user) + '|' + String(user.password_hash).slice(0, 16), SESI_DETIK);
   cache.remove(kunciGagal);
   catatLog_(String(user.id_user), 'LOGIN', '');
 
@@ -155,16 +156,18 @@ function penggunaDariSesi_(token) {
     throw new Error('SESI_HABIS');
   }
   const cache = CacheService.getScriptCache();
-  const id = cache.get('sesi_' + token);
-  if (!id) {
+  const nilai = cache.get('sesi_' + token);
+  if (!nilai) {
     throw new Error('SESI_HABIS');
   }
-  const user = cariPengguna_(function (u) { return String(u.id_user) === id; });
-  if (!user || String(user.status) !== 'Aktif') {
+  const bagian = nilai.split('|');
+  const user = cariPengguna_(function (u) { return String(u.id_user) === bagian[0]; });
+  if (!user || String(user.status) !== 'Aktif' ||
+      String(user.password_hash).slice(0, 16) !== bagian[1]) {
     cache.remove('sesi_' + token);
     throw new Error('SESI_HABIS');
   }
-  cache.put('sesi_' + token, id, SESI_DETIK); // perpanjang selama masih aktif digunakan
+  cache.put('sesi_' + token, nilai, SESI_DETIK); // perpanjang selama masih aktif digunakan
   return infoPengguna_(user);
 }
 
@@ -195,7 +198,18 @@ function petaApi_() {
     hapusBarangMasuk: { fn: hapusBarangMasuk_, peran: admin, log: 'HAPUS_MASUK' },
     hapusBarangKeluar: { fn: hapusBarangKeluar_, peran: admin, log: 'HAPUS_KELUAR' },
     getLaporan: { fn: getLaporan_, peran: semua },
-    unduhLaporanPdf: { fn: unduhLaporanPdf_, peran: semua, log: 'CETAK_PDF' }
+    unduhLaporanPdf: { fn: unduhLaporanPdf_, peran: semua, log: 'CETAK_PDF' },
+    // Pengguna dan log. Fungsi berisi password memakai detail khusus agar password TIDAK masuk log.
+    getPengguna: { fn: getPengguna_, peran: admin },
+    tambahPengguna: { fn: tambahPengguna_, peran: admin, log: 'TAMBAH_PENGGUNA',
+      detail: function (a) { const d = a[0] || {}; return 'username=' + d.username + ', role=' + d.role; } },
+    ubahPengguna: { fn: ubahPengguna_, peran: admin, log: 'UBAH_PENGGUNA',
+      detail: function (a) { const d = a[1] || {}; return a[0] + ' -> role=' + d.role + ', status=' + d.status; } },
+    resetPassword: { fn: resetPassword_, peran: admin, log: 'RESET_PASSWORD',
+      detail: function (a) { return String(a[0]); } },
+    gantiPasswordSaya: { fn: gantiPasswordSaya_, peran: semua, log: 'GANTI_PASSWORD',
+      detail: function () { return ''; } },
+    getLog: { fn: getLog_, peran: admin }
   };
 }
 
@@ -213,7 +227,9 @@ function api(token, nama, args) {
   const daftarArgumen = Array.isArray(args) ? args : [];
   const hasil = def.fn.apply(null, daftarArgumen);
   if (def.log) {
-    catatLog_(user.id_user, def.log, JSON.stringify(daftarArgumen));
+    let detail = '';
+    try { detail = def.detail ? def.detail(daftarArgumen) : JSON.stringify(daftarArgumen); } catch (e) {}
+    catatLog_(user.id_user, def.log, detail);
   }
   return hasil;
 }

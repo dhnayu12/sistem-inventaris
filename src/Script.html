@@ -2,6 +2,7 @@
 // ---------- Login dan sesi ----------
 var tokenSesi = '';
 var peranUser = '';
+var idUserSaya = '';
 
 function ambilToken() {
   try { return tokenSesi || sessionStorage.getItem('tokenSesi') || ''; } catch (e) { return tokenSesi; }
@@ -42,7 +43,7 @@ function tampilLogin(pesan) {
 // Mengosongkan data di layar agar tidak terlihat pengguna berikutnya.
 function bersihkanTampilan() {
   dataKategori = []; dataBarang = []; laporanSiap = false;
-  ['tbRestok', 'tbBarang', 'tbKategori', 'tbMasuk', 'tbKeluar', 'lapKepala', 'lapIsi'].forEach(function (id) {
+  ['tbRestok', 'tbBarang', 'tbKategori', 'tbMasuk', 'tbKeluar', 'lapKepala', 'lapIsi', 'tbPengguna', 'tbLog'].forEach(function (id) {
     document.getElementById(id).innerHTML = '';
   });
   ['cBarang', 'cKategori', 'cMenipis', 'cHabis'].forEach(function (id) {
@@ -60,6 +61,7 @@ function sesiBerakhir() {
 
 function masukAplikasi(info) {
   peranUser = info.role;
+  idUserSaya = info.id_user;
   document.body.dataset.role = info.role;
   document.getElementById('infoUser').textContent = info.nama + ' (' + info.role + ')';
   document.body.classList.remove('belum-login');
@@ -94,7 +96,7 @@ document.getElementById('btnKeluar').addEventListener('click', function () {
 
 var JUDUL = {
   dashboard: 'Dashboard', barang: 'Data Barang', kategori: 'Kategori',
-  masuk: 'Barang Masuk', keluar: 'Barang Keluar', laporan: 'Laporan', pengguna: 'Pengguna'
+  masuk: 'Barang Masuk', keluar: 'Barang Keluar', laporan: 'Laporan', pengguna: 'Pengguna', log: 'Log Aktivitas'
 };
 var WARNA_STATUS = { Aman: 'bg-green-600', Menipis: 'bg-amber-600', Habis: 'bg-red-600' };
 
@@ -120,7 +122,7 @@ function badge(status) {
 
 // Berpindah halaman.
 function bukaHalaman(nama) {
-  var ada = ['dashboard', 'barang', 'kategori', 'masuk', 'keluar', 'laporan'].indexOf(nama) !== -1;
+  var ada = ['dashboard', 'barang', 'kategori', 'masuk', 'keluar', 'laporan', 'pengguna', 'log'].indexOf(nama) !== -1;
   document.querySelectorAll('.page').forEach(function (p) { p.hidden = true; });
   document.getElementById(ada ? 'page-' + nama : 'page-lain').hidden = false;
 
@@ -141,6 +143,8 @@ function bukaHalaman(nama) {
   if (nama === 'kategori') muatKategori();
   if (nama === 'masuk' || nama === 'keluar') muatTransaksi(nama);
   if (nama === 'laporan') siapkanLaporan();
+  if (nama === 'pengguna') muatPengguna();
+  if (nama === 'log') muatLog();
 }
 
 // Memanggil fungsi backend getDashboard() di Apps Script.
@@ -553,6 +557,151 @@ document.getElementById('btnPdf').addEventListener('click', function () {
     })
     .unduhLaporanPdf(v.jenis, v.dari, v.sampai);
 });
+
+// ---------- Pengguna ----------
+var dataPengguna = [];
+
+function tampilModal(idModal, buka) {
+  var m = document.getElementById(idModal);
+  m.classList.toggle('hidden', !buka);
+  m.classList.toggle('flex', buka);
+}
+
+function muatPengguna() {
+  srv()
+    .withSuccessHandler(function (daftar) {
+      dataPengguna = daftar;
+      document.getElementById('tbPengguna').innerHTML = daftar.map(function (u) {
+        var id = esc(u.id_user);
+        var saya = u.id_user === idUserSaya ? ' (Anda)' : '';
+        var warna = u.status === 'Aktif' ? 'bg-green-600' : 'bg-slate-500';
+        return '<tr><td>' + id + '</td><td>' + esc(u.nama) + saya + '</td><td>' + esc(u.username) +
+          '</td><td>' + esc(u.role) + '</td><td><span class="rounded-full px-2.5 py-0.5 text-xs font-semibold text-white ' +
+          warna + '">' + esc(u.status) + '</span></td><td class="space-x-3">' +
+          '<button data-aksi="ubah" data-id="' + id + '" class="text-blue-600 hover:underline">Ubah</button>' +
+          '<button data-aksi="reset" data-id="' + id + '" class="text-amber-600 hover:underline">Reset Password</button>' +
+          '</td></tr>';
+      }).join('');
+    })
+    .withFailureHandler(function (e) { tampilkanPesan('Gagal memuat pengguna: ' + e.message); })
+    .getPengguna();
+}
+
+function bukaModalPengguna(item) {
+  var f = document.getElementById('formPengguna');
+  f.reset();
+  document.getElementById('modalPenggunaJudul').textContent = item ? 'Ubah Pengguna' : 'Tambah Pengguna';
+  f.id_user.value = item ? item.id_user : '';
+  f.nama.value = item ? item.nama : '';
+  f.username.value = item ? item.username : '';
+  f.username.disabled = !!item;            // username tidak bisa diubah
+  f.password.required = !item;
+  document.getElementById('wrapPasswordPengguna').hidden = !!item;
+  f.role.value = item ? item.role : 'staf';
+  f.status.value = item ? item.status : 'Aktif';
+  document.getElementById('formPenggunaPesan').textContent = '';
+  tampilModal('modalPengguna', true);
+}
+
+document.getElementById('formPengguna').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var f = e.target;
+  var id = f.id_user.value;
+  var tombol = document.getElementById('btnSimpanPengguna');
+  tombol.disabled = true;
+  var run = srv()
+    .withSuccessHandler(function () {
+      tombol.disabled = false;
+      tampilModal('modalPengguna', false);
+      muatPengguna();
+      tampilkanPesan('Pengguna berhasil disimpan.', true);
+    })
+    .withFailureHandler(function (err) {
+      tombol.disabled = false;
+      document.getElementById('formPenggunaPesan').textContent = err.message;
+    });
+  if (id) {
+    run.ubahPengguna(id, { nama: f.nama.value, role: f.role.value, status: f.status.value });
+  } else {
+    run.tambahPengguna({ nama: f.nama.value, username: f.username.value, password: f.password.value,
+                         role: f.role.value, status: f.status.value });
+  }
+});
+
+document.getElementById('tbPengguna').addEventListener('click', function (e) {
+  var tombol = e.target.closest('button[data-aksi]');
+  if (!tombol) return;
+  var u = dataPengguna.filter(function (x) { return x.id_user === tombol.dataset.id; })[0];
+  if (tombol.dataset.aksi === 'ubah') bukaModalPengguna(u);
+  else bukaModalPw('reset', u);
+});
+
+document.getElementById('btnTambahPengguna').addEventListener('click', function () { bukaModalPengguna(null); });
+document.getElementById('btnBatalPengguna').addEventListener('click', function () { tampilModal('modalPengguna', false); });
+
+// ---------- Password ----------
+// mode 'reset' = admin mengatur ulang password orang lain; mode 'saya' = ubah password sendiri.
+var modePw = 'saya';
+
+function bukaModalPw(mode, u) {
+  modePw = mode;
+  var f = document.getElementById('formPw');
+  f.reset();
+  f.id_user.value = u ? u.id_user : '';
+  f.lama.required = mode === 'saya';
+  document.getElementById('wrapPwLama').hidden = mode !== 'saya';
+  document.getElementById('modalPwJudul').textContent =
+    mode === 'saya' ? 'Ubah Password Saya' : 'Reset Password: ' + u.username;
+  document.getElementById('formPwPesan').textContent = '';
+  tampilModal('modalPw', true);
+}
+
+document.getElementById('formPw').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var f = e.target;
+  var pesan = document.getElementById('formPwPesan');
+  if (f.baru.value !== f.konfirmasi.value) { pesan.textContent = 'Konfirmasi password tidak cocok.'; return; }
+  var tombol = document.getElementById('btnSimpanPw');
+  tombol.disabled = true;
+  var run = srv()
+    .withSuccessHandler(function () {
+      tombol.disabled = false;
+      tampilModal('modalPw', false);
+      if (modePw === 'saya') {                 // sesi lama tidak berlaku lagi setelah password berubah
+        simpanToken('');
+        bersihkanTampilan();
+        tampilLogin('Password berhasil diubah. Silakan masuk kembali.');
+      } else {
+        tampilkanPesan('Password berhasil direset. Pengguna harus masuk ulang.', true);
+      }
+    })
+    .withFailureHandler(function (err) {
+      tombol.disabled = false;
+      pesan.textContent = err.message;
+    });
+  if (modePw === 'saya') run.gantiPasswordSaya(f.lama.value, f.baru.value);
+  else run.resetPassword(f.id_user.value, f.baru.value);
+});
+
+document.getElementById('btnGantiPw').addEventListener('click', function () { bukaModalPw('saya', null); });
+document.getElementById('btnBatalPw').addEventListener('click', function () { tampilModal('modalPw', false); });
+
+// ---------- Log Aktivitas ----------
+function muatLog() {
+  srv()
+    .withSuccessHandler(function (daftar) {
+      document.getElementById('tbLog').innerHTML = daftar.length
+        ? daftar.map(function (l) {
+            return '<tr><td>' + esc(l.waktu) + '</td><td>' + esc(l.pengguna) + '</td><td>' +
+              esc(l.aksi) + '</td><td class="max-w-md truncate">' + esc(l.detail) + '</td></tr>';
+          }).join('')
+        : '<tr><td colspan="4">Belum ada aktivitas.</td></tr>';
+    })
+    .withFailureHandler(function (e) { tampilkanPesan('Gagal memuat log: ' + e.message); })
+    .getLog(document.getElementById('logBatas').value);
+}
+document.getElementById('btnMuatLog').addEventListener('click', muatLog);
+document.getElementById('logBatas').addEventListener('change', muatLog);
 
 // Event klik menu sidebar dan tombol hamburger.
 document.querySelectorAll('#sidebar nav a').forEach(function (a) {
