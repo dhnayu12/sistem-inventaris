@@ -27,7 +27,7 @@ function badge(status) {
 
 // Berpindah halaman.
 function bukaHalaman(nama) {
-  var ada = (nama === 'dashboard' || nama === 'barang' || nama === 'kategori');
+  var ada = ['dashboard', 'barang', 'kategori', 'masuk', 'keluar'].indexOf(nama) !== -1;
   document.querySelectorAll('.page').forEach(function (p) { p.hidden = true; });
   document.getElementById(ada ? 'page-' + nama : 'page-lain').hidden = false;
 
@@ -46,6 +46,7 @@ function bukaHalaman(nama) {
   if (nama === 'dashboard') muatDashboard();
   if (nama === 'barang') muatBarang();
   if (nama === 'kategori') muatKategori();
+  if (nama === 'masuk' || nama === 'keluar') muatTransaksi(nama);
 }
 
 // Memanggil fungsi backend getDashboard() di Apps Script.
@@ -263,6 +264,114 @@ document.getElementById('btnTambahBarang').addEventListener('click', function ()
   bukaModalBarang(null);
 });
 document.getElementById('btnBatalBarang').addEventListener('click', tutupModalBarang);
+
+// ---------- Transaksi (Barang Masuk dan Keluar) ----------
+// Satu kode dipakai untuk dua halaman; perbedaannya diatur di tabel konfigurasi ini.
+var TRX = {
+  masuk: { judul: 'Barang Masuk', pihak: 'Supplier', field: 'supplier', tbody: 'tbMasuk',
+           ambil: 'getBarangMasuk', tambah: 'tambahBarangMasuk', hapus: 'hapusBarangMasuk' },
+  keluar: { judul: 'Barang Keluar', pihak: 'Penerima', field: 'penerima', tbody: 'tbKeluar',
+            ambil: 'getBarangKeluar', tambah: 'tambahBarangKeluar', hapus: 'hapusBarangKeluar' }
+};
+
+function hariIni() {
+  var d = new Date();
+  var p = function (n) { return (n < 10 ? '0' : '') + n; };
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
+
+function muatTransaksi(jenis) {
+  var c = TRX[jenis];
+  google.script.run
+    .withSuccessHandler(function (daftar) {
+      document.getElementById(c.tbody).innerHTML = daftar.length
+        ? daftar.map(function (t) {
+            return '<tr><td>' + esc(t.tanggal) + '</td><td>' + esc(t.kode) + '</td><td>' +
+              esc(t.nama_barang) + '</td><td>' + esc(t.jumlah) + ' ' + esc(t.satuan) + '</td><td>' +
+              esc(t.pihak) + '</td><td>' + esc(t.keterangan) + '</td><td>' +
+              '<button data-aksi="hapus" data-jenis="' + jenis + '" data-id="' + esc(t.id) +
+              '" class="text-red-600 hover:underline">Hapus</button></td></tr>';
+          }).join('')
+        : '<tr><td colspan="7">Belum ada transaksi.</td></tr>';
+    })
+    .withFailureHandler(function (e) { tampilkanPesan('Gagal memuat transaksi: ' + e.message); })
+    [c.ambil]();
+}
+
+// Mengambil stok terbaru dulu, supaya pilihan barang menampilkan stok yang akurat.
+function bukaModalTrx(jenis) {
+  var c = TRX[jenis];
+  google.script.run
+    .withSuccessHandler(function (barang) {
+      if (!barang.length) { tampilkanPesan('Tambahkan data barang terlebih dahulu.'); return; }
+      var f = document.getElementById('formTrx');
+      f.reset();
+      f.jenis.value = jenis;
+      f.tanggal.value = hariIni();
+      f.id_barang.innerHTML = '<option value="">- pilih barang -</option>' + barang.map(function (b) {
+        return '<option value="' + esc(b.id_barang) + '">' + esc(b.kode) + ' - ' + esc(b.nama) +
+          ' (stok ' + esc(b.stok_akhir) + ' ' + esc(b.satuan) + ')</option>';
+      }).join('');
+      document.getElementById('modalTrxJudul').textContent = 'Catat ' + c.judul;
+      document.getElementById('labelPihak').textContent = c.pihak;
+      document.getElementById('formTrxPesan').textContent = '';
+      var m = document.getElementById('modalTrx');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    })
+    .withFailureHandler(function (e) { tampilkanPesan('Gagal memuat barang: ' + e.message); })
+    .getBarang();
+}
+
+function tutupModalTrx() {
+  var m = document.getElementById('modalTrx');
+  m.classList.add('hidden');
+  m.classList.remove('flex');
+}
+
+document.getElementById('formTrx').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var f = e.target;
+  var jenis = f.jenis.value;
+  var c = TRX[jenis];
+  var data = { tanggal: f.tanggal.value, id_barang: f.id_barang.value, jumlah: f.jumlah.value,
+               keterangan: f.keterangan.value };
+  data[c.field] = f.pihak.value;
+  var tombol = document.getElementById('btnSimpanTrx');
+  tombol.disabled = true;
+
+  google.script.run
+    .withSuccessHandler(function () {
+      tombol.disabled = false;
+      tutupModalTrx();
+      muatTransaksi(jenis);
+      tampilkanPesan(c.judul + ' berhasil dicatat.', true);
+    })
+    .withFailureHandler(function (err) {
+      tombol.disabled = false;
+      document.getElementById('formTrxPesan').textContent = err.message;
+    })
+    [c.tambah](data);
+});
+
+document.querySelectorAll('[data-trx-tambah]').forEach(function (btn) {
+  btn.addEventListener('click', function () { bukaModalTrx(btn.dataset.trxTambah); });
+});
+['tbMasuk', 'tbKeluar'].forEach(function (idTabel) {
+  document.getElementById(idTabel).addEventListener('click', function (e) {
+    var tombol = e.target.closest('button[data-aksi]');
+    if (!tombol || !confirm('Hapus transaksi ' + tombol.dataset.id + '?')) return;
+    var jenis = tombol.dataset.jenis;
+    google.script.run
+      .withSuccessHandler(function () {
+        muatTransaksi(jenis);
+        tampilkanPesan('Transaksi berhasil dihapus.', true);
+      })
+      .withFailureHandler(function (err) { tampilkanPesan(err.message); })
+      [TRX[jenis].hapus](tombol.dataset.id);
+  });
+});
+document.getElementById('btnBatalTrx').addEventListener('click', tutupModalTrx);
 
 // Event klik menu sidebar dan tombol hamburger.
 document.querySelectorAll('#sidebar nav a').forEach(function (a) {
