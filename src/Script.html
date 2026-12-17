@@ -27,7 +27,7 @@ function badge(status) {
 
 // Berpindah halaman.
 function bukaHalaman(nama) {
-  var ada = ['dashboard', 'barang', 'kategori', 'masuk', 'keluar'].indexOf(nama) !== -1;
+  var ada = ['dashboard', 'barang', 'kategori', 'masuk', 'keluar', 'laporan'].indexOf(nama) !== -1;
   document.querySelectorAll('.page').forEach(function (p) { p.hidden = true; });
   document.getElementById(ada ? 'page-' + nama : 'page-lain').hidden = false;
 
@@ -47,6 +47,7 @@ function bukaHalaman(nama) {
   if (nama === 'barang') muatBarang();
   if (nama === 'kategori') muatKategori();
   if (nama === 'masuk' || nama === 'keluar') muatTransaksi(nama);
+  if (nama === 'laporan') siapkanLaporan();
 }
 
 // Memanggil fungsi backend getDashboard() di Apps Script.
@@ -372,6 +373,93 @@ document.querySelectorAll('[data-trx-tambah]').forEach(function (btn) {
   });
 });
 document.getElementById('btnBatalTrx').addEventListener('click', tutupModalTrx);
+
+// ---------- Laporan ----------
+var laporanSiap = false;
+
+function siapkanLaporan() {
+  if (laporanSiap) return;
+  laporanSiap = true;
+  var f = document.getElementById('formLaporan');
+  f.dari.value = hariIni().slice(0, 8) + '01'; // tanggal 1 bulan ini
+  f.sampai.value = hariIni();
+  aturFilterLaporan();
+}
+
+// Laporan stok adalah kondisi saat ini, jadi filter tanggal dimatikan.
+function aturFilterLaporan() {
+  var f = document.getElementById('formLaporan');
+  var stok = f.jenis.value === 'stok';
+  f.dari.disabled = stok;
+  f.sampai.disabled = stok;
+}
+
+function nilaiFilterLaporan() {
+  var f = document.getElementById('formLaporan');
+  return { jenis: f.jenis.value, dari: f.dari.disabled ? '' : f.dari.value,
+           sampai: f.sampai.disabled ? '' : f.sampai.value };
+}
+
+function renderLaporan(l) {
+  document.getElementById('lapJudul').textContent = l.judul;
+  document.getElementById('lapInfo').textContent = l.periode + '  |  ' + l.ringkasan;
+  document.getElementById('lapKepala').innerHTML = '<tr>' + l.kolom.map(function (k) {
+    return '<th>' + esc(k) + '</th>';
+  }).join('') + '</tr>';
+  document.getElementById('lapIsi').innerHTML = l.baris.length
+    ? l.baris.map(function (b) {
+        return '<tr>' + b.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>';
+      }).join('')
+    : '<tr><td colspan="' + l.kolom.length + '">Tidak ada data pada periode ini.</td></tr>';
+  document.getElementById('lapHasil').hidden = false;
+}
+
+// Mengubah teks base64 dari server menjadi file PDF yang diunduh browser.
+function unduhFile(nama, base64) {
+  var biner = atob(base64);
+  var bytes = new Uint8Array(biner.length);
+  for (var i = 0; i < biner.length; i++) bytes[i] = biner.charCodeAt(i);
+  var url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = nama;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+}
+
+document.getElementById('formLaporan').jenis.addEventListener('change', aturFilterLaporan);
+
+document.getElementById('formLaporan').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var v = nilaiFilterLaporan();
+  tampilkanPesan('');
+  google.script.run
+    .withSuccessHandler(renderLaporan)
+    .withFailureHandler(function (err) { tampilkanPesan(err.message); })
+    .getLaporan(v.jenis, v.dari, v.sampai);
+});
+
+document.getElementById('btnPdf').addEventListener('click', function () {
+  var v = nilaiFilterLaporan();
+  var tombol = this;
+  tombol.disabled = true;
+  tombol.textContent = 'Membuat PDF...';
+  tampilkanPesan('');
+  google.script.run
+    .withSuccessHandler(function (pdf) {
+      tombol.disabled = false;
+      tombol.textContent = 'Unduh PDF';
+      unduhFile(pdf.nama, pdf.base64);
+    })
+    .withFailureHandler(function (err) {
+      tombol.disabled = false;
+      tombol.textContent = 'Unduh PDF';
+      tampilkanPesan(err.message);
+    })
+    .unduhLaporanPdf(v.jenis, v.dari, v.sampai);
+});
 
 // Event klik menu sidebar dan tombol hamburger.
 document.querySelectorAll('#sidebar nav a').forEach(function (a) {

@@ -134,6 +134,43 @@
         </div>
       </section>
 
+      <!-- Laporan -->
+      <section id="page-laporan" class="page" hidden>
+        <div class="mb-4 rounded-xl bg-white p-4 shadow-sm">
+          <form id="formLaporan" class="grid grid-cols-1 items-end gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <div>
+              <label class="mb-1 block text-sm font-medium">Jenis Laporan</label>
+              <select name="jenis" class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-blue-600 focus:outline-none">
+                <option value="stok">Stok Barang</option>
+                <option value="masuk">Barang Masuk</option>
+                <option value="keluar">Barang Keluar</option>
+                <option value="riwayat">Riwayat Transaksi</option>
+              </select>
+            </div>
+            <div>
+              <label class="mb-1 block text-sm font-medium">Dari Tanggal</label>
+              <input name="dari" type="date" class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-blue-600 focus:outline-none disabled:opacity-40">
+            </div>
+            <div>
+              <label class="mb-1 block text-sm font-medium">Sampai Tanggal</label>
+              <input name="sampai" type="date" class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-blue-600 focus:outline-none disabled:opacity-40">
+            </div>
+            <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Tampilkan</button>
+            <button type="button" id="btnPdf" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50">Unduh PDF</button>
+          </form>
+        </div>
+        <div id="lapHasil" class="rounded-xl bg-white p-4 shadow-sm" hidden>
+          <h2 id="lapJudul" class="font-semibold"></h2>
+          <p id="lapInfo" class="mb-3 text-sm text-slate-500"></p>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead id="lapKepala" class="bg-slate-50 text-slate-500 [&_th]:px-3 [&_th]:py-2 [&_th]:font-semibold"></thead>
+              <tbody id="lapIsi" class="[&_td]:whitespace-nowrap [&_td]:px-3 [&_td]:py-2 [&_tr]:border-b [&_tr]:border-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <section id="page-lain" class="page" hidden>
         <div class="rounded-xl bg-white p-4 shadow-sm">Halaman ini akan dibuat pada tahap berikutnya.</div>
       </section>
